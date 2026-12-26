@@ -74,15 +74,22 @@ Add `AudioTracksManager` to a GameObject when you need the track to transition t
 ### Option C — code
 
 ```csharp
-// Play a track through the manager (fade in over 1 second)
-await AudioManager.Instance.PlayAudioTrack(myTrack, fadeDuration: 1f);
+// Play a track through the manager (fade in over 1 second). Awaiting waits until it stops,
+// so leave the await out for looping music.
+await AudioManager.Instance.PlayAudioTrack(myTrack, duration: 1f);
 
 // Or via the extension method on AudioTrack
 await myTrack.Play();
 
 // Stop it
-AudioManager.Instance.StopAudioTrack(myTrack, fadeDuration: 1f);
+AudioManager.Instance.StopAudioTrack(myTrack, duration: 1f);
 ```
+
+---
+
+## Checking the setup
+
+`Ocean → Hydra → Audio Validator` lists setup mistakes that are silent at runtime: stems without clips, mixer parameters that aren't exposed, parameters pointing at missing stems, loops that don't fit their BPM, and long clips that are decompressed into memory (with a button to fix those).
 
 ---
 

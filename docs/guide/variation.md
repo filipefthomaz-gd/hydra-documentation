@@ -55,7 +55,7 @@ Add `AudioImpulse` to any scene GameObject. Call `Play()` from any script or ani
 | **History Size** | How many recent clip indices to suppress before they can repeat. |
 | **Pitch Range** | `x` = min pitch, `y` = max pitch. Randomised per play. |
 | **Volume Range** | `x` = min volume, `y` = max volume. Randomised per play. |
-| **Min Interval** | Seconds of cooldown between calls. Calls within this window are silently ignored. Prevents double-hits. |
+| **Min Interval** | Seconds of cooldown between calls. Calls within this window are silently ignored. Prevents double-hits. Not affected by `Time.timeScale`. |
 | **Audio Group** | Mixer group for all pooled sources. Optional. |
 | **Pool Size** | Number of `AudioSource`s pre-created. Default: 4. Set higher for rapid-fire sounds. |
 
@@ -84,6 +84,7 @@ See [Audio Tracks — Clip Variation](/guide/audio-tracks#clip-variation) for fu
 The key difference from `AudioImpulse`:
 
 - **AudioImpulse** is for SFX triggered by game events.
+- **AudioTrack** with **Pitch Range** and **Retrigger: Overlap** covers simple SFX that are already tracks. See [Playback variation](/guide/audio-tracks#playback-variation).
 - **Stem weighted variation** is for music/ambience clips that are re-picked automatically on each `Play` of a non-looped stem.
 
 ---

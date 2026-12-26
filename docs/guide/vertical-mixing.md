@@ -26,6 +26,8 @@ player.Mute("drums", fade: 0.5f);
 
 `FadeVolume`'s `target` is a 0–1 fraction, scaled by the stem's `maximumVolume` defined in the `AudioTrack` asset.
 
+The player remembers these levels. `Mute(fade)` followed by `Play(fade)` brings the same mix back, and a stem muted by ID stays silent until you play or fade it by ID. `Stop` resets the mix to the stems' **Is Active** defaults.
+
 ---
 
 ## Beat-synced stem control
@@ -70,7 +72,7 @@ Isolate one stem for playback testing or dramatic effect:
 // Silence everything except "bass"
 player.SoloStem("bass", fade: 0.3f);
 
-// Restore all stems to their isActive defaults
+// Bring back the mix from before the solo
 player.ClearSolo(fade: 0.3f);
 ```
 

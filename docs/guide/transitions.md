@@ -10,7 +10,8 @@
 |-------|-------------|
 | **Audio Track** | The track that starts playing when the scene loads. |
 | **Transitions** | List of `Transition` assets describing every possible track switch. |
-| **Multiple Tracks** | Toggle on if all tracks should be pre-instantiated (no dynamic creation per switch). |
+| **Multiple Tracks** | Creates every track's player at the start and reuses them, instead of creating and destroying one per switch. |
+| **Harmonic Guard** | Waits for the next bar before an immediate switch between tracks whose keys clash. Both tracks need **Has Key** on. |
 | **Audio Tracks** | *(Multiple Tracks only)* The full list of tracks to pre-create. |
 
 ---
@@ -41,8 +42,10 @@ A `Transition` ScriptableObject describes a single track switch.
 | `OnBar` | Same as `OnDownBeat`. |
 
 ::: tip BPM required for beat-sync
-Beat and bar timing relies on the **BPM** set on the current `AudioTrack`. If BPM is `0`, the transition falls back to immediate.
+Beat and bar timing relies on the **BPM** set on the current `AudioTrack`. If BPM is `0`, the transition falls back to immediate. Bar length comes from the track's **Beats Per Bar**.
 :::
+
+If the current track ends before the beat comes, the transition runs then.
 
 ---
 
@@ -60,6 +63,8 @@ musicManager.SetInt("combat", 1);
 // Leaving combat
 musicManager.SetInt("combat", 0);
 ```
+
+Only one transition waits at a time. If a variable changes back before the beat, the waiting transition is dropped.
 
 ---
 
@@ -82,7 +87,7 @@ musicManager.TransitionTo(explorationTrack, Transition.Trigger.OnBeat, duration:
 
 ## Queued transitions
 
-Chain transitions back-to-back. The next one fires as soon as the previous switch completes.
+Chain transitions back-to-back. Each one waits for the previous crossfade to end, then for its own timing. **From** and **Variable** are not checked.
 
 ```csharp
 // Queue up an intro stinger → then loop the main theme
@@ -112,6 +117,8 @@ audio.Crossfade(newTrack, duration: 1f);
 audio.Crossfade(newTrack, duration: 1f, timing: Transition.Trigger.OnBar);
 ```
 
+If the track is already playing, nothing changes. A newer crossfade in the same group replaces one still waiting for its beat.
+
 ---
 
 ## Auto-ducking
@@ -127,13 +134,26 @@ Configure ducking on the source `AudioGroup` asset under the **Ducking** foldout
 | **Attack Time** | Seconds to reach the ducked level. |
 | **Release Time** | Seconds to restore the original level. |
 
-Ducking is fully automatic — it fires whenever any track in the source group starts or stops playing.
+Ducking is fully automatic — it fires whenever any track in the source group starts or stops playing. When several sources duck the same group, the strongest one applies; they don't add up. Volume changes made while a group is ducked are kept when the ducking ends.
+
+The victim needs **Volume** on and an exposed mixer parameter.
+
+### Ducking from code
+
+`HoldDuck` lowers a group until you release it, for example while a panel is open:
+
+```csharp
+AudioDuckHold duck = audio.HoldDuck(musicGroup, attenuationDb: -15f);
+
+// ... later
+duck.Release();
+```
 
 ---
 
 ## Snapshots
 
-Snapshots let you save and restore the entire AudioGroup volume state as a stack — useful for cutscenes that silence everything, then restore the game mix.
+Snapshots let you save and restore the volume of every AudioGroup (without ducking) as a stack — useful for cutscenes that silence everything, then restore the game mix.
 
 ```csharp
 // Save current volumes

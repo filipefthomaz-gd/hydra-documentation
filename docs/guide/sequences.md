@@ -80,5 +80,5 @@ AudioSequence: MainQuestArc
 In code, call `seq.Skip()` when the boss dies to advance from segment 3 to 4.
 
 ::: tip Null segments
-If a segment's **Track** is null, `AudioSequencePlayer` skips it automatically and moves to the next one. Use this to add intentional gaps (silence) without needing empty assets.
+If a segment's **Track** is null, `AudioSequencePlayer` skips it automatically and moves to the next one. Use this for optional segments that can be filled in later.
 :::

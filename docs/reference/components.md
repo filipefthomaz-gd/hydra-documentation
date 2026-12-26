@@ -21,8 +21,11 @@ Central asset for a mixer group. Referenced by `AudioTrack`, `AudioScatterer`, `
 | `pitchGroup` | `bool` | Enable to allow pitch control. |
 | `pitchPropertyId` | `string` | Exposed mixer parameter name for pitch. |
 | `duckTargets` | `List<AudioDuckTarget>` | Groups this group ducks when it starts playing. |
-| `SetVolume(float)` | method | Set the mixer volume directly (dB). |
-| `OnVolumeChange` | `UnityEvent<float>` | Fired whenever the volume changes. |
+| `SetVolume(float)` | method | Set the group's own volume (dB). Ducking stays applied on top. |
+| `FadeVolumeDb(from, to, duration)` | method | Fade the group's own volume (dB). |
+| `BaseVolumeDb` | `float` | The group's own volume, without ducking. |
+| `DuckDb` | `float` | Current ducking in dB (0 = not ducked). |
+| `OnVolumeChange` | `UnityEvent<float>` | Fired when the group's own volume changes, not when it is ducked. |
 
 ---
 
@@ -36,7 +39,11 @@ Defines a piece of music or ambience as a set of synchronized stems.
 |--------|------|-------------|
 | `Group` | `AudioGroup` | Mixer group for all stems. |
 | `BPM` | `float` | Tempo for beat-synced transitions. |
+| `BeatsPerBar` | `int` | Beats in a bar. |
 | `Loop` | `bool` | Whether all stems loop. |
+| `PitchRange` / `VolumeRange` | `Vector2` | Random pitch and volume for each playback. |
+| `Retrigger` | `RetriggerMode` | What `Play` does while a non-looping track is still playing. |
+| `MaxOverlaps` | `int` | Most copies at once with `Overlap`. |
 | `Stems` | `List<AudioStem>` | The list of stem definitions. |
 | `Parameters` | `List<AudioParameter>` | Named parameter mappings for vertical control. |
 
@@ -126,13 +133,14 @@ Singleton. Central registry and controller. Implements `IAudioManager`.
 | `RegisterAudioTrack(player)` | Called automatically by `AudioTrackPlayer.Awake`. |
 | `UnregisterAudioTrack(player)` | Called automatically by `AudioTrackPlayer.OnDestroy`. |
 | `CreateAudioTrack(track, parent, fade, playOnAwake)` | Instantiates and registers a new player. |
-| `GetAudioTrackPlayer(track)` | Returns the first registered player for a track. |
-| `PlayAudioTrack(track, duration)` | Async play via the manager. |
+| `GetAudioTrackPlayer(track)` | Returns the track's player, preferring one that is playing. |
+| `PlayAudioTrack(track, duration)` | Play via the manager. Returns an awaitable handle. |
 | `StopAudioTrack(track, duration)` | Stop by track reference. |
 | `StopAudioTracksOfGroup(group, duration)` | Stop all players of a group. |
 | `IsPlaying(group)` | True if any player in the group is active. |
 | `Crossfade(track, duration)` | Stop the group, fade in the new track. |
-| `Crossfade(track, duration, timing)` | Beat-synced crossfade. |
+| `Crossfade(track, duration, timing)` | Beat-synced crossfade. Replaces one still waiting in the group. |
+| `HoldDuck(group, attenuationDb, attackTime, releaseTime)` | Duck a group until the returned hold is released. |
 | `PushSnapshot()` | Save all group volumes to a stack. |
 | `PopSnapshot(fade)` | Restore the last saved snapshot. |
 | `SetAudioGroupVolume(type, volume)` | Set a group's volume (linear 0–1). |
@@ -149,17 +157,20 @@ Controls playback of a single `AudioTrack`. One `AudioSource` per stem.
 |--------|-------------|
 | `audioTrack` | The `AudioTrack` asset being played. |
 | `emotionalState` | Optional `AudioEmotionalState` asset. |
-| `IsPlaying` | True if any stem source is playing. |
-| `Metronome` | The internal `Metronome` for beat events. |
+| `IsPlaying` | True from `Play` until the track is stopped or ends. Stays true while muted or paused. |
+| `IsPaused` | True while held by `Pause`. |
+| `CurrentBar`, `CurrentBeat` | Position in the music, from 0. -1 without a BPM. |
+| `Metronome` | The internal `Metronome` for beat events. Null without a BPM. |
 | `Stems` | Live list of `AudioStem`s. |
 | `AudioSources` | Read-only list of stem `AudioSource`s. |
 | `OnStarted` | Event fired when `Play` is called. |
-| `OnStopped` | Event fired when `Stop` is called. |
+| `OnStopped` | Event fired when the track is stopped or reaches its end. |
 | `OnTransitionClipEnd` | Event fired when a stinger clip finishes. |
 | `Play(fade)` | Play all active stems. |
 | `Play(id, fade)` | Fade in a single stem. |
 | `PlayLooped(fade)` | Force-loop all stems and play. |
-| `PlayOnce(fade)` | Force single-shot and play; returns `CoRunner`. |
+| `PlayOnce(fade)` | Force single-shot and play. |
+| `Pause()` / `Resume(fade)` | Hold the track and continue from the same point. |
 | `Stop(fade)` | Fade out and stop. |
 | `ForceStop()` | Stop immediately (no fade). |
 | `Mute(fade)` | Fade all stems to zero. |
@@ -171,7 +182,7 @@ Controls playback of a single `AudioTrack`. One `AudioSource` per stem.
 | `PlayOnBeat(id, fade)` | Fade in a stem on the next beat. |
 | `StopOnBeat(id, fade)` | Fade out a stem on the next beat. |
 | `SoloStem(id, fade)` | Mute all stems except one. |
-| `ClearSolo(fade)` | Restore all stems to their `isActive` defaults. |
+| `ClearSolo(fade)` | Restore the mix from before the solo. |
 | `SetEmotionalState(axisA, axisB, fade)` | Drive the mix from two emotional axes. |
 | `AddTransitionClip(transition)` | Play a stinger and fire `OnTransitionClipEnd`. |
 | `DestroyAll(duration)` | Fade out and destroy the entire GameObject. |
@@ -323,3 +334,12 @@ Fires stem play/mute commands on a `BoxCollider` trigger exit.
 |-------|-------------|
 | `trackPlayer` | Target `AudioTrackPlayer`. |
 | `transitions` | List of stem ID + Play/Stop + duration entries. |
+
+---
+
+## Editor tools
+
+| Tool | Where | Description |
+|------|-------|-------------|
+| Hydra Tools | `Ocean → Hydra → Hydra Tools` | Audio monitor (levels, ducking, bar and beat, mute and solo), track browser and transition graph. |
+| Audio Validator | `Ocean → Hydra → Audio Validator` | Lists setup problems in every Hydra asset. Click an asset to select it. |

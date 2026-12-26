@@ -13,6 +13,7 @@ An `AudioTrack` is the central ScriptableObject. Everything playable in HYDRA st
 | **Group** | `AudioGroup` | The mixer group this track routes to. |
 | **Loop** | `bool` | Whether all stems loop. |
 | **BPM** | `float` | Tempo used for beat-synced transitions. Set to `0` to disable. |
+| **Beats Per Bar** | `int` | Beats in a bar, used for bar-synced transitions. Default: 4. |
 
 ### Stems
 
@@ -23,7 +24,7 @@ Each entry in the **Stems** list is an `AudioStem` — one synchronized layer of
 | **ID** | `string` | Unique name for this layer, e.g. `drums`, `bass`, `melody`. Must be unique within the track. |
 | **Audio Clip** | `AudioClip` | The default clip to play. |
 | **Maximum Volume** | `float` | The volume ceiling when this stem is fully active (0–1). |
-| **Is Active** | `bool` | Whether this stem starts playing. Inactive stems are silent until explicitly faded in. |
+| **Is Active** | `bool` | Whether this stem starts playing. Inactive stems play in silence until faded in. If no stem is active, all of them are heard. |
 
 ::: tip Stem IDs
 Every method that targets a specific stem takes its ID as a string. Keep IDs short and consistent — `drums`, `bass`, `lead`, `sfx`. They must match exactly (case-sensitive) in code and in `AudioParameter` and `AudioEmotionalState` assets.
@@ -69,6 +70,25 @@ If **both** toggles are on, weighted variation takes priority. Use weighted when
 
 ---
 
+## Playback variation
+
+These settings on the track vary the whole sound each time it starts. Every stem gets the same values.
+
+| Field | Description |
+|-------|-------------|
+| **Pitch Range** | Random pitch between min and max. `(1, 1)` = no variation. |
+| **Volume Range** | Random volume factor between min and max. `(1, 1)` = no variation. |
+| **Retrigger** | What `Play` does on a non-looping track that is still playing. |
+| **Max Overlaps** | *(Overlap only)* Most copies that can sound at once. |
+
+| Retrigger | Behaviour |
+|-----------|-----------|
+| `Ignore` | Lets the sound finish. The default. |
+| `Restart` | Cuts it and starts over. |
+| `Overlap` | Starts another copy on top. Use it for rapid sounds such as clicks or notifications. |
+
+---
+
 ## Parameters
 
 **Parameters** let you map a single 0–1 float value to multiple stem volumes simultaneously, using an `AnimationCurve` per stem.
@@ -111,9 +131,17 @@ player.Play(fade: 1f);
 // Play looped (forces loop = true on all stems)
 player.PlayLooped(fade: 0.5f);
 
-// Play once (forces loop = false, returns a CoRunner that completes when done)
-CoRunner run = player.PlayOnce(fade: 0.5f);
-run.OnComplete += () => Debug.Log("Track finished");
+// Play once (forces loop = false). Every Play returns a handle, which can be awaited
+IAudioHandle handle = player.PlayOnce(fade: 0.5f);
+await handle;
+Debug.Log("Track finished");
+
+// Or without await
+handle.Completion.OnComplete += () => Debug.Log("Track finished");
+
+// Hold the track and continue from the same point
+player.Pause();
+player.Resume(fade: 0.5f);
 
 // Stop with a 2-second fadeout
 player.Stop(fade: 2f);
@@ -121,6 +149,8 @@ player.Stop(fade: 2f);
 // Stop immediately
 player.ForceStop();
 ```
+
+`IsPlaying` becomes false, and `OnStopped` is raised, as soon as `Stop` is called or when a non-looping track reaches its end. A stopped track starts from the beginning the next time it plays, with its stems back at their default active state.
 
 ---
 

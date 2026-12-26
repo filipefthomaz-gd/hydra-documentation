@@ -13,6 +13,7 @@ public interface IAudioManager
 {
     // Query
     bool IsPlaying(AudioGroup group);
+    AudioTrack GetPlayingTrack(AudioGroup group);   // null if the group is silent
 
     // Track lifecycle
     AudioTrackPlayer CreateAudioTrack(AudioTrack track, Transform parent,
@@ -22,13 +23,17 @@ public interface IAudioManager
     void UnregisterAudioTrack(AudioTrackPlayer player);
 
     // Play / Stop
-    Task PlayAudioTrack(AudioTrack track, float duration = 0f);
+    IAudioHandle PlayAudioTrack(AudioTrack track, float duration = 0f);
     void StopAudioTrack(AudioTrack track, float duration = 0f);
     void StopAudioTracksOfGroup(AudioGroup group, float duration = 0f);
 
     // Crossfade
-    void Crossfade(AudioTrack track, float duration);
+    IAudioHandle Crossfade(AudioTrack track, float duration);
     void Crossfade(AudioTrack track, float duration, Transition.Trigger timing);
+
+    // Ducking (until the hold is released)
+    AudioDuckHold HoldDuck(AudioGroup group, float attenuationDb,
+                           float attackTime = 0.3f, float releaseTime = 0.5f);
 
     // Snapshots
     void PushSnapshot();
@@ -74,12 +79,15 @@ void PlayOnAwake(bool state);
 void InitializeAudioSources(float fade = 0);
 
 // Playback
-CoRunner Play(float fade = 0.5f);
-CoRunner PlayLooped(float fade = 0.5f);
-CoRunner PlayOnce(float fade = 0.5f);
-void     Play(string stemId, float fade = 0.5f);
-void     Stop(float fade = 0.5f);
-void     ForceStop();
+IAudioHandle Play(float fade = 0.5f);
+IAudioHandle PlayLooped(float fade = 0.5f);
+IAudioHandle PlayOnce(float fade = 0.5f);
+void         Play(string stemId, float fade = 0.5f);
+void         Pause();
+void         Resume(float fade = 0f);
+void         Stop(float fade = 0.5f);
+void         ForceStop();
+IAudioHandle CreateHandle();   // to the current playback, without starting anything
 
 // Volume
 void Mute(float fade = 0.5f);
@@ -102,7 +110,11 @@ void AddTransitionClip(AudioTrack transition);
 
 // Properties
 bool                IsPlaying    { get; }
-Metronome           Metronome    { get; }
+bool                IsPaused     { get; }
+bool                IsDying      { get; }   // true after DestroyAll
+int                 CurrentBar   { get; }   // from 0, -1 without a BPM
+int                 CurrentBeat  { get; }   // from 0, -1 without a BPM
+Metronome           Metronome    { get; }   // null without a BPM
 List<AudioStem>     Stems        { get; }
 IReadOnlyList<AudioSource> AudioSources { get; }
 
@@ -110,6 +122,32 @@ IReadOnlyList<AudioSource> AudioSources { get; }
 UnityEvent OnStarted           { get; }
 UnityEvent OnStopped           { get; }
 UnityEvent OnTransitionClipEnd { get; }
+```
+
+---
+
+## IAudioHandle
+
+Returned by every `Play`. Await it to wait until the sound stops.
+
+```csharp
+bool     IsPlaying  { get; }
+CoRunner Completion { get; }
+
+void Stop(float fade = 0.5f);
+void Pause();
+void Resume(float fade = 0.5f);
+```
+
+---
+
+## AudioDuckHold
+
+Returned by `HoldDuck`. Also works with `using`.
+
+```csharp
+bool IsActive { get; }
+void Release();   // safe to call twice
 ```
 
 ---
@@ -160,6 +198,9 @@ void Play();
 ```csharp
 // Shorthand to play a track via AudioManager.Instance
 await myTrack.Play();
+
+// Plays it once, without looping
+myTrack.PlayOneShot();
 ```
 
 ---
@@ -173,6 +214,19 @@ public enum Trigger
     OnBeat,      // Waits for the next metronome beat
     OnDownBeat,  // Waits for the next bar (downbeat)
     OnBar,       // Alias for OnDownBeat
+}
+```
+
+---
+
+## RetriggerMode enum
+
+```csharp
+public enum RetriggerMode
+{
+    Ignore,    // Let the current playback finish (default)
+    Restart,   // Cut it and start over
+    Overlap,   // Start another copy on top
 }
 ```
 

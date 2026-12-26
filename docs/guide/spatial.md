@@ -16,7 +16,7 @@ Add `AudioBlendZone` to any GameObject. It requires a **trigger Collider** on th
 | **Track B** | Track audible when blend = 1 (end of the blend axis). |
 | **Blend Axis** | Local-space direction along which the blend is calculated. Default: `Vector3.right`. |
 | **Listener** | The transform to track (e.g. the player root). Falls back to any object tagged `Player`, then `Camera.main`. |
-| **Entry Fade Duration** | Fade-in duration applied when the listener enters the zone. |
+| **Entry Fade Duration** | Fade-in duration for tracks that weren't already playing when the listener enters the zone. |
 
 ### How blending works
 
@@ -29,7 +29,7 @@ HYDRA projects the listener's local position onto the blend axis and normalises 
 Both tracks are started when the listener enters the trigger. Volume is updated every frame.
 
 ::: tip Blend axis orientation
-For a zone where the music changes as you walk north, set **Blend Axis** to `(0, 0, 1)` (local forward). For east-to-west, use `(1, 0, 0)`. The axis is in the zone's local space, so you can rotate the GameObject to orient the transition in any direction.
+For a zone where the music changes as you walk north, set **Blend Axis** to `(0, 0, 1)` (local forward). For east-to-west, use `(1, 0, 0)`. The axis is in the zone's local space, so you can rotate the GameObject to orient the transition in any direction. Diagonal and negative axes work too: a negative axis swaps the two ends.
 :::
 
 ---
